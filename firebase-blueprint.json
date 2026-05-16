@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Student profile and onboarding data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "university": { "type": "string" },
+        "major": { "type": "string" },
+        "onboardingComplete": { "type": "boolean" },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "futureGoals": { "type": "string" },
+        "startupInterests": { "type": "array", "items": { "type": "string" } },
+        "preferredIndustries": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "University course details",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "semester": { "type": "string" },
+        "lecturer": { "type": "string" },
+        "syllabusUrl": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "progress": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Lecture note with AI insights",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "topic": { "type": "string" },
+        "content": { "type": "string" },
+        "summary": { "type": "string" },
+        "businessInsights": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "ownerId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "topic", "ownerId"]
+    },
+    "BusinessIdea": {
+      "title": "BusinessIdea",
+      "description": "Startup idea vault entry",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "problem": { "type": "string" },
+        "market": { "type": "string" },
+        "solution": { "type": "string" },
+        "revenueModel": { "type": "string" },
+        "difficulty": { "type": "number" },
+        "opportunity": { "type": "number" },
+        "courseId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "industry": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "validated", "active"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "ownerId"]
+    },
+    "Reflection": {
+      "title": "Reflection",
+      "description": "Weekly intellectual and growth reflection",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "content": { "type": "string" },
+        "learningPatterns": { "type": "string" },
+        "trends": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Study flashcard",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "front": { "type": "string" },
+        "back": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["front", "back", "ownerId"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Course reminders and deadlines",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["lecture", "assignment", "deadline", "other"] },
+        "ownerId": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "dueDate", "type", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/courses/{courseId}": {
+      "schema": "Course",
+      "description": "Courses owned by students"
+    },
+    "/notes/{noteId}": {
+      "schema": "Note",
+      "description": "Daily lecture notes"
+    },
+    "/ideas/{ideaId}": {
+      "schema": "BusinessIdea",
+      "description": "Startup idea vault"
+    },
+    "/reflections/{reflectionId}": {
+      "schema": "Reflection",
+      "description": "Growth reflections"
+    },
+    "/flashcards/{flashcardId}": {
+      "schema": "Flashcard",
+      "description": "Flashcards for studying"
+    },
+    "/reminders/{reminderId}": {
+      "schema": "Reminder",
+      "description": "Reminders and deadlines"
+    }
+  }
+}

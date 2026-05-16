@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // --- Global Safety Net ---
+    match /{document=**} { allow read, write: if false; }
+
+    // --- Global Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(ownerId) { return isSignedIn() && request.auth.uid == ownerId; }
+    function isAdmin() { return isSignedIn() && (request.auth.token.email == 'finn.iconic@gmail.com' && request.auth.token.email_verified == true); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // --- Validation Helpers ---
+
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.email is string &&
+             data.onboardingComplete is bool;
+    }
+
+    function isValidCourse(data) {
+      return data.name is string && data.name.size() <= 200 &&
+             data.semester is string && data.semester.size() <= 50 &&
+             data.lecturer is string && data.lecturer.size() <= 100 &&
+             data.ownerId == request.auth.uid &&
+             data.progress is number && data.progress >= 0 && data.progress <= 100;
+    }
+
+    function isValidNote(data) {
+      return data.courseId is string && isValidId(data.courseId) &&
+             data.topic is string && data.topic.size() <= 300 &&
+             data.content is string && data.content.size() <= 500000 &&
+             data.ownerId == request.auth.uid &&
+             data.tags is list && data.tags.size() <= 10;
+    }
+
+    function isValidIdea(data) {
+      return data.title is string && data.title.size() <= 200 &&
+             data.ownerId == request.auth.uid &&
+             data.difficulty is number && data.difficulty >= 0 && data.difficulty <= 10 &&
+             data.opportunity is number && data.opportunity >= 0 && data.opportunity <= 10 &&
+             data.status in ['draft', 'validated', 'active'];
+    }
+
+    function isValidFlashcard(data) {
+      return data.courseId is string && isValidId(data.courseId) &&
+             data.front is string && data.front.size() <= 1000 &&
+             data.back is string && data.back.size() <= 2000 &&
+             data.ownerId == request.auth.uid;
+    }
+
+    function isValidReminder(data) {
+      return data.courseId is string && isValidId(data.courseId) &&
+             data.title is string && data.title.size() <= 200 &&
+             (data.get('description', '') is string && data.get('description', '').size() <= 1000) &&
+             data.dueDate is string && // Assuming ISO string for simplicity in rules validation
+             data.type in ['lecture', 'assignment', 'deadline', 'other'] &&
+             data.ownerId == request.auth.uid &&
+             data.completed is bool;
+    }
+
+    // --- Collection Routes ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && (incoming().createdAt == request.time);
+      allow update: if (isOwner(userId) || isAdmin()) && (
+        (isOwner(userId) && incoming().uid == userId && (incoming().createdAt == existing().createdAt || !('createdAt' in existing()))) ||
+        isAdmin()
+      );
+    }
+
+    match /courses/{courseId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(courseId) && isValidCourse(incoming()) && incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && isValidCourse(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+
+    match /notes/{noteId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(noteId) && isValidNote(incoming()) && 
+                    exists(/databases/$(database)/documents/courses/$(incoming().courseId)) &&
+                    get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.ownerId == request.auth.uid &&
+                    incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && isValidNote(incoming()) && 
+                    incoming().ownerId == existing().ownerId && 
+                    incoming().courseId == existing().courseId &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+
+    match /ideas/{ideaId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(ideaId) && isValidIdea(incoming()) && incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && isValidIdea(incoming()) && 
+                    incoming().ownerId == existing().ownerId && 
+                    incoming().createdAt == existing().createdAt && (
+                      (existing().status != 'active' && incoming().diff(existing()).affectedKeys().hasAny(['status', 'title', 'problem', 'solution', 'market', 'revenueModel', 'difficulty', 'opportunity', 'industry', 'courseId'])) ||
+                      (existing().status == 'active' && incoming().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revenueModel', 'difficulty', 'opportunity'])) ||
+                      isAdmin()
+                    );
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+
+    match /flashcards/{cardId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(cardId) && isValidFlashcard(incoming()) && 
+                    exists(/databases/$(database)/documents/courses/$(incoming().courseId)) &&
+                    get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.ownerId == request.auth.uid &&
+                    incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && isValidFlashcard(incoming()) && 
+                    incoming().ownerId == existing().ownerId && 
+                    incoming().courseId == existing().courseId &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+
+    match /reminders/{reminderId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reminderId) && isValidReminder(incoming()) && 
+                    exists(/databases/$(database)/documents/courses/$(incoming().courseId)) &&
+                    get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.ownerId == request.auth.uid &&
+                    incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && isValidReminder(incoming()) && 
+                    incoming().ownerId == existing().ownerId && 
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+
+    match /reflections/{reflectionId} {
+      allow get: if isOwner(existing().ownerId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isOwner(incoming().ownerId) && isValidId(reflectionId) && incoming().createdAt == request.time;
+      allow update: if (isOwner(existing().ownerId) || isAdmin()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(existing().ownerId) || isAdmin();
+    }
+  }
+}
